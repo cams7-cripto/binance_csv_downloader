@@ -4,7 +4,6 @@ Baixador de CSVs da Binance (data.binance.vision)
 
 Funcionalidades:
  - Usa data UTC atual
- - SYMBOLS = ['btcusdt', 'ethusdt', 'solusdt']
  - INTERVALS = ['1m','5m','15m','30m','1h','2h']
  - Baixa arquivos mensais (todos os meses do ano corrente exceto o mês atual)
    e diários (todos os dias do mês atual exceto hoje)
@@ -22,9 +21,9 @@ from datetime import datetime, timezone
 import calendar
 from pathlib import Path
 from typing import List, Tuple
+import pandas as pd
 
 # Configurações
-SYMBOLS = ['btcusdt', 'ethusdt', 'solusdt']
 INTERVALS = ['1m', '5m', '15m', '30m', '1h', '2h']
 TIMEOUT = (10, 120)  # (connect_timeout, read_timeout) -> read_timeout até 120s
 BASE_LISTING_URL = "https://data.binance.vision"  # base
@@ -37,7 +36,9 @@ DAILY_URL_TPL = (
     "https://data.binance.vision/data/spot/daily/klines/{SYMBOL}/{INTERVAL}/"
     "{SYMBOL}-{INTERVAL}-{YEAR}-{MM}-{DD}.zip"
 )
-ROOT_DIR = '../notebooks/data' # Diretório raiz para salvar os dados
+CSV_DATA_DIR = '../notebooks/data' # Diretório raiz para salvar os dados
+TOP10_DATA_DIR = '../top10_binance_90d/data' # Diretório alternativo para salvar os dados
+TOP10_FILE_PREFIX = 'top10_binance_90d'
 
 def now_utc_date():
     """Retorna data/hora atual em UTC"""
@@ -55,7 +56,7 @@ def get_days(today_day: int) -> List[str]:
 
 def make_target_dir(symbol: str, interval: str) -> Path:
     """Cria e retorna o Path do diretório {SYMBOL.upper()}/{INTERVAL}"""
-    path = Path(f"{ROOT_DIR}/{symbol.upper()}/{interval}") 
+    path = Path(f"{CSV_DATA_DIR}/{symbol.upper()}/{interval}") 
     path.mkdir(parents=True, exist_ok=True)
     return path
 
@@ -176,9 +177,8 @@ def process_daily(session: requests.Session, symbol: str, interval: str,
         else:
             print(f"[WARN] Nenhum arquivo extraído de {zip_name}")
 
-def run_once():
+def run_once(now, symbols):
     """Executa uma rodada de checagem/baixamento (rodar uma vez por dia)."""
-    now = now_utc_date()
     year = now.year
     current_month = now.month
     current_day = now.day
@@ -194,7 +194,7 @@ def run_once():
     with requests.Session() as session:
         session.headers.update({"User-Agent": "binance-csv-downloader/1.0 (+https://example)"})
 
-        for symbol in SYMBOLS:
+        for symbol in symbols:
             for interval in INTERVALS:
                 print(f"\n=== Processing {symbol.upper()} / {interval} ===")
                 # Monthly
@@ -204,6 +204,14 @@ def run_once():
 
     print("[DONE] Rodada completa.")
 
+def get_symbols(now):
+    formatted_date = now.strftime("%Y%m%d")
+    csv_path = f"{TOP10_DATA_DIR}/{TOP10_FILE_PREFIX}_{formatted_date}.csv"
+    df = pd.read_csv(csv_path)
+    symbols = df['symbol'].astype(str).str.lower().tolist()
+    return symbols
 
 if __name__ == "__main__":
-    run_once()
+    now = now_utc_date()
+    symbols = get_symbols(now)
+    run_once(now, symbols)
